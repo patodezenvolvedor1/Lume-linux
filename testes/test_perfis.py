@@ -28,6 +28,13 @@ class Perfis(unittest.TestCase):
             with self.subTest(perfil=p.name):
                 self.assertEqual(lume.ler(p)[1], [])
 
+    def test_papel_de_parede_dos_perfis_existe(self):
+        for p in PERFIS:
+            imagem = lume.ler(p)[0]["fundo"]["imagem"]
+            if imagem:
+                with self.subTest(perfil=p.name):
+                    self.assertTrue((RAIZ / "wallpapers" / imagem).is_file())
+
     def test_valores_errados_sao_recusados(self):
         ruim = self.escrever("[painel]\nlayout = redondo\naltura = 500\n"
                              "[fundo]\ncor = azul\nimagem = ../x.png\n")

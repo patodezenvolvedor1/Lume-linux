@@ -39,6 +39,8 @@ No terminal:
     lume-personalizar aplicar doca
     lume-personalizar validar meu.perfil
 
+O papel de parede padrão é o `wallpapers/samurai.jpg`.
+
 Papéis de parede: coloque seus `.png`/`.jpg` em `wallpapers/` antes de gerar a ISO,
 ou em `~/.config/lume/wallpapers/` com o sistema ligado.
 

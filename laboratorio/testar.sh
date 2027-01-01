@@ -26,6 +26,8 @@ CASA="$(mktemp -d)"
 export HOME="$CASA" XDG_CONFIG_HOME="$CASA/.config" XDG_CACHE_HOME="$CASA/.cache" XDG_RUNTIME_DIR="$CASA/run"
 export LANG="${LANG:-pt_BR.UTF-8}" DISPLAY=:97 XDG_CURRENT_DESKTOP=XFCE NO_AT_BRIDGE=1
 mkdir -m 700 "$XDG_RUNTIME_DIR"
+mkdir -p "$XDG_CONFIG_HOME/lume/wallpapers"
+cp "$AQUI"/../wallpapers/*.jpg "$AQUI"/../wallpapers/*.png "$XDG_CONFIG_HOME/lume/wallpapers/" 2>/dev/null || true
 Xvfb "$DISPLAY" -screen 0 1280x720x24 >"$CASA/xvfb.log" 2>&1 &
 TELA=$!
 trap 'kill $TELA 2>/dev/null || true; rm -rf "$CASA"' EXIT
