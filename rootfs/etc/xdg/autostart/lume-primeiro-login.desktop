@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Lume: primeiro login
+Exec=sh -c "sleep 4; lume-personalizar primeiro-login > $HOME/.cache/lume.log 2>&1"
+OnlyShowIn=XFCE;
+NoDisplay=true

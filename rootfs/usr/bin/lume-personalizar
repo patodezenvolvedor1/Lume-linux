@@ -1,0 +1,467 @@
+#!/usr/bin/python3
+"""Personalizador do Lume Linux: aplica perfis de aparencia no XFCE.
+
+Sem argumentos abre a janela. Comandos: listar, aplicar, validar.
+Um perfil e um arquivo de texto .perfil (formato INI).
+"""
+import argparse
+import configparser
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+DADOS = Path(os.environ.get("LUME_DADOS", "/usr/share/lume"))
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+MEUS = CONFIG / "lume"
+PASTAS_FUNDO = [MEUS / "wallpapers", Path("/usr/share/backgrounds/lume")]
+PADRAO = "lume-escuro"
+
+LAYOUTS = {
+    "barra-embaixo": "Barra embaixo",
+    "barra-em-cima": "Barra em cima",
+    "doca": "Barra em cima + doca",
+    "lateral": "Barra lateral",
+}
+
+# secao -> chave -> valor padrao
+MODELO = {
+    "perfil": {"nome": "Meu perfil"},
+    "aparencia": {"tema": "Arc-Dark", "icones": "Papirus-Dark",
+                  "fonte": "Inter 10", "fonte_fixa": "Fira Code 10"},
+    "janelas": {"botoes": "direita", "efeitos": "sim"},
+    "painel": {"layout": "barra-embaixo", "altura": "36", "opacidade": "100"},
+    "fundo": {"cor": "#1f2335", "imagem": ""},
+}
+
+
+# ---------------------------------------------------------------- perfis
+def ler(caminho):
+    """Le um perfil; devolve (dados_completos, lista_de_erros)."""
+    cp = configparser.ConfigParser(interpolation=None)
+    dados = {s: dict(c) for s, c in MODELO.items()}
+    try:
+        with open(caminho, encoding="utf-8") as f:
+            cp.read_file(f)
+    except (OSError, UnicodeError, configparser.Error) as e:
+        return dados, [f"nao consegui ler: {e}"]
+    erros = []
+    for secao in cp.sections():
+        if secao not in MODELO:
+            erros.append(f"secao desconhecida: [{secao}]")
+            continue
+        for chave, valor in cp.items(secao):
+            if chave not in MODELO[secao]:
+                erros.append(f"opcao desconhecida em [{secao}]: {chave}")
+            else:
+                dados[secao][chave] = valor.strip()
+    return dados, erros + validar(dados)
+
+
+def validar(d):
+    erros = []
+
+    def entre(secao, chave, menor, maior):
+        v = d[secao][chave]
+        if not (v.isascii() and v.isdigit() and menor <= int(v) <= maior):
+            erros.append(f"{chave} deve ser um numero de {menor} a {maior} (veio '{v}')")
+
+    for secao, chave in (("aparencia", "tema"), ("aparencia", "icones"),
+                         ("aparencia", "fonte"), ("aparencia", "fonte_fixa")):
+        if not d[secao][chave] or "/" in d[secao][chave]:
+            erros.append(f"{chave} esta vazio ou invalido")
+    if d["janelas"]["botoes"] not in ("direita", "esquerda"):
+        erros.append("botoes deve ser direita ou esquerda")
+    if d["janelas"]["efeitos"] not in ("sim", "nao"):
+        erros.append("efeitos deve ser sim ou nao")
+    if d["painel"]["layout"] not in LAYOUTS:
+        erros.append("layout deve ser um destes: " + ", ".join(LAYOUTS))
+    entre("painel", "altura", 24, 64)
+    entre("painel", "opacidade", 50, 100)
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", d["fundo"]["cor"]):
+        erros.append("cor deve ser no formato #rrggbb")
+    if "/" in d["fundo"]["imagem"]:
+        erros.append("imagem e so o nome do arquivo, sem pastas")
+    return erros
+
+
+def gravar(dados, caminho):
+    cp = configparser.ConfigParser(interpolation=None)
+    cp.read_dict(dados)
+    Path(caminho).parent.mkdir(parents=True, exist_ok=True)
+    with open(caminho, "w", encoding="utf-8") as f:
+        cp.write(f)
+
+
+def perfis():
+    """id -> caminho. Perfis do usuario substituem os do sistema."""
+    achados = {}
+    for pasta in (DADOS / "perfis", MEUS / "perfis"):
+        for p in sorted(pasta.glob("*.perfil")):
+            achados[p.stem] = p
+    return achados
+
+
+def achar(nome):
+    return Path(nome) if os.path.isfile(nome) else perfis().get(nome)
+
+
+# ---------------------------------------------------------------- catalogo
+def temas():
+    bases = [Path.home() / ".themes", Path("/usr/share/themes")]
+    return sorted({p.name for b in bases if b.is_dir() for p in b.iterdir()
+                   if (p / "gtk-3.0").is_dir()})
+
+
+def icones():
+    bases = [Path.home() / ".icons", Path.home() / ".local/share/icons",
+             Path("/usr/share/icons")]
+    achados = set()
+    for b in bases:
+        if not b.is_dir():
+            continue
+        for p in b.iterdir():
+            indice = p / "index.theme"
+            if indice.is_file() and "Directories=" in indice.read_text(errors="ignore"):
+                if p.name not in ("default", "hicolor"):
+                    achados.add(p.name)
+    return sorted(achados)
+
+
+def fundos():
+    ext = (".png", ".jpg", ".jpeg")
+    return sorted({p.name for d in PASTAS_FUNDO if d.is_dir()
+                   for p in d.iterdir() if p.suffix.lower() in ext})
+
+
+def achar_fundo(nome):
+    for d in PASTAS_FUNDO:
+        if nome and (d / nome).is_file():
+            return d / nome
+    return None
+
+
+# ---------------------------------------------------------------- aplicar
+def xf(canal, prop, tipo, valor):
+    subprocess.run(["xfconf-query", "-c", canal, "-p", prop, "-n", "-t", tipo,
+                    "-s", str(valor)], check=True)
+
+
+def xf_lista(canal, prop, tipo, valores):
+    cmd = ["xfconf-query", "-c", canal, "-p", prop, "-n", "-a"]
+    for v in valores:
+        cmd += ["-t", tipo, "-s", str(v)]
+    subprocess.run(cmd, check=True)
+
+
+def tem_xfwm(tema):
+    return any((b / tema / "xfwm4").is_dir()
+               for b in (Path.home() / ".themes", Path("/usr/share/themes")))
+
+
+LANCADORES = [("xfce4-terminal-emulator", "utilities-terminal", "Terminal",
+               "exo-open --launch TerminalEmulator"),
+              ("arquivos", "system-file-manager", "Arquivos", "thunar"),
+              ("navegador", "web-browser", "Navegador", "epiphany-browser"),
+              ("personalizar", "preferences-desktop-theme", "Personalizar",
+               "lume-personalizar")]
+
+
+def plugin(n, tipo, **props):
+    base = f"/plugins/plugin-{n}"
+    xf("xfce4-panel", base, "string", tipo)
+    for chave, (t, v) in props.items():
+        xf("xfce4-panel", f"{base}/{chave.replace('_', '-')}", t, v)
+
+
+def montar_painel(num, ids, posicao, altura, opacidade, comprimento=100, modo=0):
+    c, p = "xfce4-panel", f"/panels/panel-{num}"
+    xf(c, f"{p}/position", "string", posicao)
+    xf(c, f"{p}/position-locked", "bool", "true")
+    xf(c, f"{p}/mode", "uint", modo)
+    xf(c, f"{p}/size", "uint", altura)
+    xf(c, f"{p}/length", "uint", comprimento)
+    xf(c, f"{p}/icon-size", "uint", 0)
+    xf(c, f"{p}/enter-opacity", "uint", opacidade)
+    xf(c, f"{p}/leave-opacity", "uint", opacidade)
+    xf_lista(c, f"{p}/plugin-ids", "int", ids)
+
+
+def aplicar_painel(layout, altura, opacidade):
+    subprocess.run(["xfce4-panel", "--quit"], stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL)
+    time.sleep(1)
+    subprocess.run(["xfconf-query", "-c", "xfce4-panel", "-p", "/", "-r", "-R"],
+                   stderr=subprocess.DEVNULL)
+
+    doca = layout == "doca"
+    plugin(1, "whiskermenu")
+    plugin(2, "tasklist", grouping=("uint", 1))
+    plugin(3, "separator", expand=("bool", "true"), style=("uint", 0))
+    plugin(4, "systray", square_icons=("bool", "true"))
+    plugin(5, "pulseaudio")
+    plugin(6, "clock", digital_time_format=("string", "%H:%M"),
+           digital_layout=("uint", 3))
+    plugin(7, "actions")
+
+    lancadores = []
+    for i, (arq, icone, nome, comando) in enumerate(LANCADORES, start=10):
+        pasta = CONFIG / "xfce4/panel" / f"launcher-{i}"
+        shutil.rmtree(pasta, ignore_errors=True)
+        pasta.mkdir(parents=True)
+        (pasta / f"{arq}.desktop").write_text(
+            "[Desktop Entry]\nType=Application\n"
+            f"Name={nome}\nIcon={icone}\nExec={comando}\n", encoding="utf-8")
+        plugin(i, "launcher")
+        xf_lista("xfce4-panel", f"/plugins/plugin-{i}/items", "string",
+                 [f"{arq}.desktop"])
+        lancadores.append(i)
+
+    if doca:
+        principal = [1, 2, 3, 4, 5, 6, 7]
+    else:
+        principal = [1, *lancadores, 2, 3, 4, 5, 6, 7]
+
+    posicao = {"barra-embaixo": "p=10;x=0;y=0", "barra-em-cima": "p=6;x=0;y=0",
+               "doca": "p=6;x=0;y=0", "lateral": "p=5;x=0;y=0"}[layout]
+    xf_lista("xfce4-panel", "/panels", "int", [1, 2] if doca else [1])
+    xf("xfce4-panel", "/panels/dark-mode", "bool", "false")
+    montar_painel(1, principal, posicao, altura, opacidade,
+                  modo=2 if layout == "lateral" else 0)
+    if doca:
+        montar_painel(2, lancadores, "p=10;x=0;y=0", max(altura, 44),
+                      opacidade, comprimento=1)
+    subprocess.Popen(["xfce4-panel"], start_new_session=True,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def monitores():
+    saida = subprocess.run(["xrandr", "--query"], capture_output=True, text=True).stdout
+    return [l.split()[0] for l in saida.splitlines() if " connected" in l] or ["0"]
+
+
+def aplicar_fundo(cor, imagem):
+    arquivo = achar_fundo(imagem)
+    rgba = [int(cor[i:i + 2], 16) / 255 for i in (1, 3, 5)] + [1.0]
+    for m in monitores():
+        for area in range(4):
+            base = f"/backdrop/screen0/monitor{m}/workspace{area}"
+            xf("xfce4-desktop", f"{base}/color-style", "int", 0)
+            xf_lista("xfce4-desktop", f"{base}/rgba1", "double", rgba)
+            # 0 = sem imagem (so a cor), 5 = preencher a tela
+            xf("xfce4-desktop", f"{base}/image-style", "int", 5 if arquivo else 0)
+            if arquivo:
+                xf("xfce4-desktop", f"{base}/last-image", "string", arquivo)
+
+
+def aplicar(d):
+    """Aplica um perfil ja validado. Devolve avisos."""
+    avisos = []
+    a, j, p, f = d["aparencia"], d["janelas"], d["painel"], d["fundo"]
+    if a["tema"] not in temas():
+        avisos.append(f"tema '{a['tema']}' nao esta instalado")
+    if a["icones"] not in icones():
+        avisos.append(f"icones '{a['icones']}' nao estao instalados")
+    if f["imagem"] and not achar_fundo(f["imagem"]):
+        avisos.append(f"imagem '{f['imagem']}' nao encontrada; usei a cor")
+
+    xf("xsettings", "/Net/ThemeName", "string", a["tema"])
+    xf("xsettings", "/Net/IconThemeName", "string", a["icones"])
+    xf("xsettings", "/Gtk/FontName", "string", a["fonte"])
+    xf("xsettings", "/Gtk/MonospaceFontName", "string", a["fonte_fixa"])
+    xf("xfwm4", "/general/theme", "string",
+       a["tema"] if tem_xfwm(a["tema"]) else "Default")
+    xf("xfwm4", "/general/title_font", "string", a["fonte"])
+    xf("xfwm4", "/general/button_layout", "string",
+       "O|HMC" if j["botoes"] == "direita" else "CHM|O")
+    xf("xfwm4", "/general/use_compositing", "bool",
+       "true" if j["efeitos"] == "sim" else "false")
+    aplicar_painel(p["layout"], int(p["altura"]), int(p["opacidade"]))
+    aplicar_fundo(f["cor"], f["imagem"])
+
+    MEUS.mkdir(parents=True, exist_ok=True)
+    gravar(d, MEUS / "atual.perfil")
+    return avisos
+
+
+# ---------------------------------------------------------------- janela
+def janela():
+    import gi
+    gi.require_version("Gdk", "3.0")
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gdk, Gtk
+
+    win = Gtk.Window(title="Personalizar o Lume")
+    win.set_default_size(460, -1)
+    win.set_border_width(14)
+    win.set_icon_name("preferences-desktop-theme")
+    win.connect("destroy", Gtk.main_quit)
+    caixa = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    grade = Gtk.Grid(row_spacing=8, column_spacing=12)
+    win.add(caixa)
+
+    linha = [0]
+
+    def por(rotulo, widget):
+        grade.attach(Gtk.Label(label=rotulo, xalign=0), 0, linha[0], 1, 1)
+        widget.set_hexpand(True)
+        grade.attach(widget, 1, linha[0], 1, 1)
+        linha[0] += 1
+        return widget
+
+    def combo(opcoes):
+        c = Gtk.ComboBoxText()
+        for chave, texto in opcoes:
+            c.append(chave, texto)
+        return c
+
+    def nomes(lista):
+        return [(n, n) for n in lista]
+
+    lista = combo([(k, ler(v)[0]["perfil"]["nome"]) for k, v in perfis().items()])
+    por("Perfil pronto", lista)
+    nome = por("Nome", Gtk.Entry())
+    tema = por("Tema", combo(nomes(temas())))
+    ico = por("Ícones", combo(nomes(icones())))
+    fonte = por("Fonte", Gtk.FontButton())
+    fixa = por("Fonte do terminal", Gtk.FontButton())
+    botoes = por("Botões das janelas", combo([("direita", "Direita"), ("esquerda", "Esquerda")]))
+    efeitos = por("Efeitos (sombra, transparência)", combo([("sim", "Ligados"), ("nao", "Desligados (mais rápido)")]))
+    layout = por("Layout", combo(LAYOUTS.items()))
+    altura = por("Altura da barra", Gtk.SpinButton.new_with_range(24, 64, 2))
+    opaca = por("Opacidade da barra", Gtk.SpinButton.new_with_range(50, 100, 5))
+    cor = por("Cor do fundo", Gtk.ColorButton())
+    img = por("Papel de parede", combo([("", "Nenhum (só a cor)"), *nomes(fundos())]))
+    caixa.pack_start(grade, True, True, 0)
+    status = Gtk.Label(xalign=0, wrap=True)
+
+    def preencher(d):
+        nome.set_text(d["perfil"]["nome"])
+        for w, v in ((tema, d["aparencia"]["tema"]), (ico, d["aparencia"]["icones"]),
+                     (botoes, d["janelas"]["botoes"]), (efeitos, d["janelas"]["efeitos"]),
+                     (layout, d["painel"]["layout"]), (img, d["fundo"]["imagem"])):
+            w.set_active_id(v)
+        fonte.set_font(d["aparencia"]["fonte"])
+        fixa.set_font(d["aparencia"]["fonte_fixa"])
+        altura.set_value(int(d["painel"]["altura"]))
+        opaca.set_value(int(d["painel"]["opacidade"]))
+        rgba = Gdk.RGBA()
+        rgba.parse(d["fundo"]["cor"])
+        cor.set_rgba(rgba)
+
+    def coletar():
+        c = cor.get_rgba()
+        return {
+            "perfil": {"nome": nome.get_text().strip() or "Meu perfil"},
+            "aparencia": {"tema": tema.get_active_id() or "", "icones": ico.get_active_id() or "",
+                          "fonte": fonte.get_font(), "fonte_fixa": fixa.get_font()},
+            "janelas": {"botoes": botoes.get_active_id(), "efeitos": efeitos.get_active_id()},
+            "painel": {"layout": layout.get_active_id(),
+                       "altura": str(altura.get_value_as_int()),
+                       "opacidade": str(opaca.get_value_as_int())},
+            "fundo": {"cor": "#%02x%02x%02x" % tuple(round(x * 255) for x in (c.red, c.green, c.blue)),
+                      "imagem": img.get_active_id() or ""},
+        }
+
+    def escolher(*_):
+        chave = lista.get_active_id()
+        if chave:
+            preencher(ler(perfis()[chave])[0])
+            status.set_text("Perfil carregado. Clique em Aplicar.")
+
+    def usar(*_):
+        d = coletar()
+        erros = validar(d)
+        if erros:
+            status.set_text("; ".join(erros))
+            return
+        try:
+            avisos = aplicar(d)
+            status.set_text("; ".join(avisos) or "Aplicado!")
+        except (OSError, subprocess.CalledProcessError) as e:
+            status.set_text(f"Nao consegui aplicar: {e}")
+
+    def salvar(*_):
+        d = coletar()
+        erros = validar(d)
+        if erros:
+            status.set_text("; ".join(erros))
+            return
+        chave = re.sub(r"[^a-z0-9]+", "-", d["perfil"]["nome"].lower()).strip("-") or "meu-perfil"
+        destino = MEUS / "perfis" / f"{chave}.perfil"
+        gravar(d, destino)
+        status.set_text(f"Salvo em {destino}")
+
+    def pasta(*_):
+        PASTAS_FUNDO[0].mkdir(parents=True, exist_ok=True)
+        subprocess.Popen(["thunar", str(PASTAS_FUNDO[0])])
+
+    lista.connect("changed", escolher)
+    barra = Gtk.Box(spacing=8)
+    for texto, acao in (("Pasta de papéis de parede", pasta), ("Salvar perfil", salvar), ("Aplicar", usar)):
+        b = Gtk.Button(label=texto)
+        b.connect("clicked", acao)
+        barra.pack_end(b, False, False, 0) if texto == "Aplicar" else barra.pack_start(b, False, False, 0)
+    caixa.pack_start(barra, False, False, 0)
+    caixa.pack_start(status, False, False, 0)
+
+    atual = MEUS / "atual.perfil"
+    preencher(ler(atual if atual.is_file() else perfis()[PADRAO])[0])
+    win.show_all()
+    Gtk.main()
+
+
+# ---------------------------------------------------------------- comandos
+def primeiro_login():
+    if (MEUS / "atual.perfil").is_file():
+        return 0
+    try:
+        leve = "lume.leve" in Path("/proc/cmdline").read_text().split()
+    except OSError:
+        leve = False
+    return comando_aplicar("leve" if leve else PADRAO)
+
+
+def comando_aplicar(nome):
+    caminho = achar(nome)
+    if not caminho:
+        print(f"perfil nao encontrado: {nome}", file=sys.stderr)
+        return 1
+    dados, erros = ler(caminho)
+    if erros:
+        print("\n".join(erros), file=sys.stderr)
+        return 1
+    for aviso in aplicar(dados):
+        print("aviso:", aviso, file=sys.stderr)
+    return 0
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="lume-personalizar", description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd")
+    sub.add_parser("listar", help="mostra os perfis")
+    sub.add_parser("aplicar", help="aplica um perfil").add_argument("perfil")
+    sub.add_parser("validar", help="confere um arquivo de perfil").add_argument("arquivo")
+    sub.add_parser("primeiro-login", help="uso interno")
+    args = ap.parse_args(argv)
+    if args.cmd == "listar":
+        for chave, caminho in perfis().items():
+            print(f"{chave:16} {ler(caminho)[0]['perfil']['nome']}")
+    elif args.cmd == "aplicar":
+        return comando_aplicar(args.perfil)
+    elif args.cmd == "validar":
+        _, erros = ler(args.arquivo)
+        print("\n".join(erros) if erros else "perfil OK")
+        return 1 if erros else 0
+    elif args.cmd == "primeiro-login":
+        return primeiro_login()
+    else:
+        janela()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

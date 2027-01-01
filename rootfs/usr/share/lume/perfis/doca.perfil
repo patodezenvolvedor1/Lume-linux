@@ -1,0 +1,21 @@
+[perfil]
+nome = Doca
+
+[aparencia]
+tema = Orchis-Dark
+icones = Papirus-Dark
+fonte = Inter 10
+fonte_fixa = Fira Code 10
+
+[janelas]
+botoes = esquerda
+efeitos = sim
+
+[painel]
+layout = doca
+altura = 32
+opacidade = 90
+
+[fundo]
+cor = #2b2140
+imagem =

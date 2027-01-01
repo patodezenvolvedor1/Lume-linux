@@ -1,0 +1,25 @@
+name: Construir ISO
+on:
+  workflow_dispatch:
+    inputs:
+      edicao:
+        description: "leve (celular/emulador) ou pc (com firmware)"
+        type: choice
+        options: [leve, pc]
+        default: leve
+permissions:
+  contents: write
+jobs:
+  iso:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin mtools ubuntu-keyring
+      - run: sudo EDICAO=${{ inputs.edicao }} ./construir.sh
+      - name: Publicar para baixar (Releases)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum lume-linux-*.iso > SHA256SUMS
+          gh release create "iso-${{ inputs.edicao }}-${{ github.run_number }}" lume-linux-*.iso SHA256SUMS \
+            --title "Lume Linux (${{ inputs.edicao }}) #${{ github.run_number }}" --notes "ISO gerada automaticamente."

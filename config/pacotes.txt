@@ -1,0 +1,19 @@
+# Sistema base
+systemd-sysv initramfs-tools zstd casper sudo locales tzdata console-setup keyboard-configuration
+network-manager network-manager-gnome dbus-x11 polkitd pkexec
+# Tela e login
+xorg lightdm lightdm-gtk-greeter
+# Desktop XFCE
+xfce4 xfce4-terminal xfce4-whiskermenu-plugin xfce4-pulseaudio-plugin xfce4-notifyd
+xfce4-screenshooter xfce4-taskmanager xdg-user-dirs xdg-utils gvfs
+# Programas
+thunar-archive-plugin xarchiver mousepad ristretto epiphany-browser git
+pipewire-audio pavucontrol
+# Personalizador
+python3-gi gir1.2-gtk-3.0
+# Temas e icones (Papirus aprovado)
+papirus-icon-theme arc-theme greybird-gtk-theme numix-gtk-theme orchis-gtk-theme
+# Fontes
+fonts-inter fonts-ubuntu fonts-cantarell fonts-firacode fonts-dejavu-core
+# Portugues
+language-pack-pt-base language-pack-gnome-pt-base

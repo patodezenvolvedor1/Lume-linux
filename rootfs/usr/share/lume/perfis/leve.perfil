@@ -1,0 +1,21 @@
+[perfil]
+nome = Leve (celular)
+
+[aparencia]
+tema = Greybird
+icones = Papirus
+fonte = Inter 10
+fonte_fixa = Fira Code 10
+
+[janelas]
+botoes = direita
+efeitos = nao
+
+[painel]
+layout = barra-embaixo
+altura = 32
+opacidade = 100
+
+[fundo]
+cor = #24283b
+imagem =

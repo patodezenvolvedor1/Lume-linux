@@ -1,0 +1,28 @@
+name: Laboratorio de customizacao
+on:
+  push:
+    paths: ["laboratorio/**", "rootfs/**", "testes/**"]
+  workflow_dispatch:
+jobs:
+  testar:
+    runs-on: ubuntu-24.04
+    container: ubuntu:26.04
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Instalar o desktop
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates python3 python3-gi gir1.2-gtk-3.0 \
+            xfce4 xfce4-whiskermenu-plugin xfce4-pulseaudio-plugin papirus-icon-theme arc-theme \
+            greybird-gtk-theme numix-gtk-theme orchis-gtk-theme fonts-inter fonts-ubuntu fonts-firacode \
+            xvfb xauth x11-xserver-utils dbus-x11 imagemagick locales
+          locale-gen pt_BR.UTF-8
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s testes -v
+      - name: Fotografar os perfis
+        run: laboratorio/testar.sh laboratorio/*.perfil rootfs/usr/share/lume/perfis/*.perfil
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fotos-dos-perfis
+          path: laboratorio/resultado/

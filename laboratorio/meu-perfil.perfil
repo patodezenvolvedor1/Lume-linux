@@ -1,0 +1,25 @@
+# Mude os valores, depois rode:  ./testar.sh
+[perfil]
+nome = Meu perfil
+
+[aparencia]
+# temas: Arc, Arc-Dark, Arc-Darker, Greybird, Greybird-dark, Numix, Orchis, Orchis-Dark, Orchis-Light
+tema = Orchis-Dark
+# icones: Papirus, Papirus-Dark, Papirus-Light
+icones = Papirus-Dark
+fonte = Ubuntu 10
+fonte_fixa = Fira Code 10
+
+[janelas]
+botoes = direita
+efeitos = sim
+
+[painel]
+# layout: barra-embaixo, barra-em-cima, doca, lateral
+layout = barra-em-cima
+altura = 34
+opacidade = 90
+
+[fundo]
+cor = #3b1f3f
+imagem =

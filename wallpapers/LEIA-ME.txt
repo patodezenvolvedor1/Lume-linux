@@ -1,0 +1,2 @@
+Coloque aqui seus papeis de parede (.png ou .jpg) antes de construir a ISO.
+Sem imagem, o Lume usa uma cor lisa.

@@ -1,0 +1,21 @@
+[perfil]
+nome = Lume Claro
+
+[aparencia]
+tema = Arc
+icones = Papirus-Light
+fonte = Inter 10
+fonte_fixa = Fira Code 10
+
+[janelas]
+botoes = direita
+efeitos = sim
+
+[painel]
+layout = barra-embaixo
+altura = 38
+opacidade = 100
+
+[fundo]
+cor = #cfd8ea
+imagem =

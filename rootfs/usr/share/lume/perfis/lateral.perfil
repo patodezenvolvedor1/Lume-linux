@@ -1,0 +1,21 @@
+[perfil]
+nome = Lateral
+
+[aparencia]
+tema = Greybird-dark
+icones = Papirus-Dark
+fonte = Inter 10
+fonte_fixa = Fira Code 10
+
+[janelas]
+botoes = direita
+efeitos = sim
+
+[painel]
+layout = lateral
+altura = 44
+opacidade = 100
+
+[fundo]
+cor = #16302b
+imagem =

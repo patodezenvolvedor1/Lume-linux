@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Personalizar o Lume
+Comment=Temas, icones, fontes, barra e papel de parede
+Exec=lume-personalizar
+Icon=preferences-desktop-theme
+Categories=Settings;DesktopSettings;GTK;
